@@ -1,0 +1,27 @@
+[
+    {
+        "id": "dashboard",
+        "name": "Dashboard Portfolio",
+        "icon": "fa-chart-line",
+        "url": "modules/dashboard.html",
+        "default": true
+    },
+    {
+        "id": "news",
+        "name": "AI News Aggregator",
+        "icon": "fa-newspaper",
+        "url": "modules/news.html"
+    },
+    {
+        "id": "analysis",
+        "name": "Market Analysis",
+        "icon": "fa-magnifying-glass-chart",
+        "url": "modules/market-analysis.html"
+    },
+    {
+        "id": "settings",
+        "name": "Cài đặt & Cấu hình",
+        "icon": "fa-gear",
+        "url": "modules/settings.html"
+    }
+]

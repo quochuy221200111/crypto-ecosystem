@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hệ Sinh Thái Đầu Tư Crypto (Container App)</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- FontAwesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        body { font-family: 'Inter', 'Segoe UI', sans-serif; background-color: #0b1120; color: #cbd5e1; display: flex; }
+        .sidebar { width: 250px; background: rgba(15, 23, 42, 0.85); backdrop-filter: blur(12px); border-right: 1px solid rgba(255,255,255,0.05); flex-shrink: 0; display: flex; flex-direction: column; padding: 1rem; }
+        .main-content { flex-grow: 1; display: flex; flex-direction: column; }
+        .header-top { background: rgba(15, 23, 42, 0.85); backdrop-filter: blur(12px); border-bottom: 1px solid rgba(255,255,255,0.05); padding: 0.75rem 1rem; flex-shrink: 0; display: flex; justify-content: space-between; align-items: center; }
+        .module-view { flex-grow: 1; padding: 1rem; overflow: auto; display: flex; flex-direction: column; }
+        iframe { width: 100%; height: 100%; border: none; background-color: #0f172a; border-radius: 8px; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1); }
+        .nav-item { display: flex; align-items: center; gap: 0.75rem; padding: 0.75rem 1rem; border-radius: 8px; cursor: pointer; transition: background-color 0.2s; color: #cbd5e1; }
+        .nav-item:hover { background-color: #1e293b; }
+        .nav-item.active { background-color: #2563eb; color: white; font-weight: bold; }
+        .loading-spin { animation: spin 1s linear infinite; }
+        @keyframes spin { 100% { transform: rotate(360deg); } }
+        .info-box { background-color: rgba(30, 41, 59, 0.6); border: 1px solid rgba(255, 255, 255, 0.08); padding: 1rem; border-radius: 8px; text-align: center; }
+    </style>
+</head>
+<body>
+
+    <!-- Sidebar (Menu điều hướng) -->
+    <aside class="sidebar">
+        <div class="flex items-center gap-3 mb-6">
+            <div class="w-10 h-10 rounded-lg bg-gradient-to-br from-blue-600 to-indigo-600 flex items-center justify-center shadow-lg shadow-blue-500/20">
+                <i class="fa-solid fa-cube text-white text-xl"></i>
+            </div>
+            <div>
+                <h1 class="text-lg font-bold text-white tracking-wide">ECOSYSTEM <span class="text-blue-400 font-light">HUB</span></h1>
+                <p class="text-[10px] text-gray-400 font-mono">MODULE LOADER v1.0</p>
+            </div>
+        </div>
+
+        <nav id="module-nav" class="flex flex-col gap-2 flex-grow">
+            <!-- Module navigation items will be injected here by JS -->
+            <div class="info-box text-sm text-gray-400">
+                <i class="fa-solid fa-spinner loading-spin text-blue-400 mr-2"></i> Đang tải Module...
+            </div>
+        </nav>
+
+        <div class="mt-auto pt-4 border-t border-gray-700/50 text-center text-gray-500 text-xs">
+            Powered by <span class="text-blue-400">AI</span> & Micro-Frontends
+        </div>
+    </aside>
+
+    <!-- Main Content Area -->
+    <main class="main-content">
+        <header class="header-top">
+            <h2 id="current-module-title" class="text-xl font-bold text-white">Chào mừng!</h2>
+            <div class="flex items-center gap-3">
+                <span id="global-sync-status" class="text-sm font-bold text-gray-400 flex items-center gap-2">
+                    <i class="fa-solid fa-link text-blue-300 mr-2"></i>
+                    Trạng thái đồng bộ: Sẵn sàng
+                </span>
+                <button onclick="reloadCurrentModule()" class="bg-slate-700 hover:bg-slate-600 text-white text-xs font-bold px-3 py-1.5 rounded-lg transition">
+                    <i class="fa-solid fa-sync"></i> Tải lại
+                </button>
+            </div>
+        </header>
+
+        <section id="module-container" class="module-view">
+            <!-- Active module iframe will be loaded here -->
+            <div class="info-box text-base text-gray-300 h-full flex items-center justify-center">
+                <p>Chọn một module từ menu bên trái để bắt đầu!</p>
+            </div>
+        </section>
+    </main>
+
+    <script>
+        const modules = []; // Sẽ chứa danh sách các module từ modules.json
+        let currentModuleId = null;
+        const moduleContainer = document.getElementById('module-container');
+        const currentModuleTitleEl = document.getElementById('current-module-title');
+        const globalSyncStatusEl = document.getElementById('global-sync-status');
+
+        const GITHUB_REPO_URL = window.location.origin + window.location.pathname.replace('index.html', '');
+        const MODULES_JSON_URL = GITHUB_REPO_URL + 'modules.json';
+
+        // --- UI Helper ---
+        function updateSyncStatus(message, showSpinner = false) {
+            globalSyncStatusEl.innerHTML = `
+                ${showSpinner ? '<i class="fa-solid fa-sync text-blue-300 loading-spin mr-2"></i>' : '<i class="fa-solid fa-link text-blue-300 mr-2"></i>'}
+                Trạng thái đồng bộ: ${message}
+            `;
+        }
+
+        // --- Module Loading Logic ---
+        async function fetchModulesConfig() {
+            try {
+                const response = await fetch(MODULES_JSON_URL);
+                if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
+                const data = await response.json();
+                modules.push(...data);
+                renderModuleNavigation();
+                // Tải module mặc định nếu có
+                const defaultModule = modules.find(m => m.default);
+                if (defaultModule) {
+                    loadModule(defaultModule.id);
+                } else if (modules.length > 0) {
+                    loadModule(modules[0].id); // Tải module đầu tiên nếu không có mặc định
+                }
+            } catch (error) {
+                console.error("Lỗi khi tải modules.json:", error);
+                document.getElementById('module-nav').innerHTML = `
+                    <div class="info-box text-sm text-red-400">
+                        <i class="fa-solid fa-triangle-exclamation mr-2"></i> Không thể tải danh sách module.
+                    </div>
+                `;
+            }
+        }
+
+        function renderModuleNavigation() {
+            const nav = document.getElementById('module-nav');
+            nav.innerHTML = ''; // Xóa placeholder loading
+            modules.forEach(module => {
+                const navItem = document.createElement('a');
+                navItem.href = "#"; // Tránh tải lại trang
+                navItem.className = `nav-item ${currentModuleId === module.id ? 'active' : ''}`;
+                navItem.innerHTML = `<i class="fa-solid ${module.icon || 'fa-puzzle-piece'} text-blue-300"></i><span>${module.name}</span>`;
+                navItem.onclick = (e) => {
+                    e.preventDefault();
+                    loadModule(module.id);
+                };
+                nav.appendChild(navItem);
+            });
+        }
+
+        function loadModule(moduleId) {
+            const module = modules.find(m => m.id === moduleId);
+            if (!module) {
+                console.error(`Module với ID "${moduleId}" không tồn tại.`);
+                return;
+            }
+
+            // Cập nhật trạng thái active của nav item
+            document.querySelectorAll('.nav-item').forEach(item => item.classList.remove('active'));
+            const activeNavItem = document.querySelector(`.nav-item span:contains('${module.name}')`); // Tìm theo tên
+            if (activeNavItem) {
+                 activeNavItem.closest('.nav-item').classList.add('active');
+            }
+
+
+            currentModuleId = moduleId;
+            currentModuleTitleEl.innerText = module.name;
+            updateSyncStatus(`Đang tải module: ${module.name}`, true);
+
+            // Xóa iframe cũ và tạo iframe mới để đảm bảo reset hoàn toàn môi trường
+            moduleContainer.innerHTML = '';
+            const iframe = document.createElement('iframe');
+            iframe.id = `iframe-${module.id}`;
+            iframe.src = GITHUB_REPO_URL + module.url; // Đường dẫn module
+            iframe.title = module.name;
+            iframe.onload = () => {
+                console.log(`Module ${module.name} đã tải xong.`);
+                updateSyncStatus(`Module ${module.name} đã sẵn sàng.`);
+            };
+            iframe.onerror = (e) => {
+                console.error(`Lỗi tải iframe cho module ${module.name}:`, e);
+                updateSyncStatus(`Lỗi tải module: ${module.name}`, false);
+                moduleContainer.innerHTML = `
+                    <div class="info-box text-red-400">
+                        <i class="fa-solid fa-circle-exclamation mr-2"></i> Không thể tải module "${module.name}" từ ${iframe.src}.
+                        <p class="mt-2 text-sm text-gray-400">Kiểm tra lại đường dẫn trong modules.json và trạng thái file trên GitHub Pages.</p>
+                    </div>
+                `;
+            };
+            moduleContainer.appendChild(iframe);
+        }
+
+        function reloadCurrentModule() {
+            if (currentModuleId) {
+                loadModule(currentModuleId);
+            }
+        }
+
+        // --- Giao tiếp giữa các iframe (Đồng bộ hóa) ---
+        window.addEventListener('message', (event) => {
+            // QUAN TRỌNG: LUÔN LUÔN kiểm tra `event.origin` trong môi trường sản phẩm
+            // để ngăn chặn các cuộc tấn công kịch bản chéo trang (XSS).
+            // Đối với GitHub Pages, origin sẽ là `https://<tên-người-dùng>.github.io`.
+            // Ví dụ: if (!event.origin.startsWith(GITHUB_REPO_URL)) return;
+
+            const targetModuleId = modules.find(m => GITHUB_REPO_URL + m.url === event.origin + event.data.sourcePath)?.id;
+            const sourceModule = modules.find(m => {
+                 const iframeEl = document.getElementById(`iframe-${m.id}`);
+                 return iframeEl && iframeEl.contentWindow === event.source;
+            });
+
+            if (!sourceModule) {
+                 console.warn("Tin nhắn từ nguồn không xác định:", event.origin, event.data);
+                 return;
+            }
+
+            console.log(`Tin nhắn từ Module ${sourceModule.name} (${sourceModule.id}):`, event.data);
+
+            if (event.data.type === 'COIN_SELECTED') {
+                const coinSymbol = event.data.payload.symbol;
+                updateSyncStatus(`${sourceModule.name} đã chọn ${coinSymbol}. Đang gửi đến các module khác...`, true);
+                
+                // Chuyển tiếp tin nhắn này đến TẤT CẢ các iframe module khác
+                modules.forEach(m => {
+                    if (m.id !== sourceModule.id) { // Không gửi lại cho chính module gửi
+                        const targetIframe = document.getElementById(`iframe-${m.id}`);
+                        if (targetIframe && targetIframe.contentWindow) {
+                            // Dấu '*' là không an toàn trong môi trường sản phẩm.
+                            // Thay thế bằng `event.origin` hoặc origin cụ thể của target iframe.
+                            targetIframe.contentWindow.postMessage({ type: 'FILTER_NEWS_BY_COIN', payload: { symbol: coinSymbol } }, '*');
+                            console.log(`Parent đã gửi lệnh FILTER_NEWS_BY_COIN cho ${coinSymbol} đến Module ${m.name}.`);
+                        }
+                    }
+                });
+            } else if (event.data.type === 'NEWS_FILTER_APPLIED') {
+                updateSyncStatus(`${sourceModule.name} đã lọc theo ${event.data.payload.symbol}.`);
+            }
+            // Bạn có thể thêm các loại tin nhắn khác tại đây để mở rộng giao tiếp
+        });
+
+        // --- Khởi tạo ---
+        document.addEventListener('DOMContentLoaded', () => {
+            fetchModulesConfig();
+        });
+    </script>
+</body>
+</html>
